@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trò Chơi Vòng Đời Con Người</title>
+    <!-- Thư viện Tailwind CSS để tạo giao diện nhanh -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Thư viện Canvas Confetti để tạo hiệu ứng pháo hoa -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    
+    <style>
+        /* Hiệu ứng rung lắc khi chọn sai */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px) rotate(-2deg); }
+            50% { transform: translateX(5px) rotate(2deg); }
+            75% { transform: translateX(-5px) rotate(-2deg); }
+        }
+        .shake-error {
+            animation: shake 0.4s ease-in-out;
+            border-color: #ef4444 !important; /* Màu đỏ */
+            background-color: #fee2e2 !important;
+        }
+
+        /* Hiệu ứng nhấp nháy cho hình ảnh đang được chọn */
+        @keyframes pulse-border {
+            0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(59, 130, 246, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
+        }
+        .selected-item {
+            border: 4px solid #3b82f6 !important; /* Viền xanh dương */
+            transform: scale(1.05);
+            animation: pulse-border 1.5s infinite;
+            z-index: 10;
+        }
+
+        /* Transition mượt mà */
+        .stage-card, .source-item {
+            transition: all 0.2s ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-blue-50 min-h-screen font-sans text-gray-800 flex flex-col items-center py-8 px-4 overflow-x-hidden">
+
+    <!-- Màn hình Chờ (Start Screen) -->
+    <div id="start-screen" class="fixed inset-0 bg-blue-50 flex items-center justify-center z-50 transition-opacity duration-500">
+        <div class="bg-white rounded-3xl p-10 md:p-16 text-center max-w-lg mx-4 shadow-2xl border-4 border-blue-200 transform transition-transform duration-300 hover:scale-105">
+            
+            <!-- Icon các độ tuổi -->
+            <div class="flex justify-center items-center space-x-2 md:space-x-3 mb-8 text-4xl md:text-5xl">
+                <span class="transform hover:scale-125 transition-transform cursor-default">👶</span>
+                <span class="text-blue-300 text-2xl">➔</span>
+                <span class="transform hover:scale-125 transition-transform cursor-default">🧒</span>
+                <span class="text-blue-300 text-2xl">➔</span>
+                <span class="transform hover:scale-125 transition-transform cursor-default">👨</span>
+                <span class="text-blue-300 text-2xl">➔</span>
+                <span class="transform hover:scale-125 transition-transform cursor-default">🧓</span>
+                <span class="text-blue-300 text-2xl">➔</span>
+                <span class="transform hover:scale-125 transition-transform cursor-default">👴</span>
+            </div>
+
+            <h1 class="text-4xl md:text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600 mb-6 drop-shadow-sm">Trò Chơi Thông Minh</h1>
+            <p class="text-xl text-gray-600 mb-10">Thử thách trí tuệ với việc sắp xếp đúng vòng đời của con người.</p>
+            <button onclick="startGame()" class="bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white font-bold py-4 px-12 rounded-full shadow-[0_10px_20px_rgba(59,130,246,0.3)] transform hover:-translate-y-1 transition-all text-2xl uppercase tracking-wider">
+                Bắt Đầu
+            </button>
+        </div>
+    </div>
+
+    <!-- Container chính của game (Ẩn ban đầu) -->
+    <div id="game-container" class="max-w-5xl w-full hidden opacity-0 transition-opacity duration-700">
+        <!-- Tiêu đề -->
+        <div class="text-center mb-10">
+            <h1 class="text-3xl md:text-5xl font-bold text-blue-800 mb-4 drop-shadow-sm">Sắp Xếp Vòng Đời Con Người</h1>
+            <p class="text-lg text-gray-600 bg-white inline-block px-6 py-2 rounded-full shadow-sm border border-blue-100">
+                👉 <span class="font-semibold text-blue-600">Cách chơi:</span> Nhấp chọn một hình ảnh ở dưới, sau đó nhấp vào ô trống tương ứng ở trên.
+            </p>
+        </div>
+
+        <!-- Khu vực đích (5 ô trống) -->
+        <div class="mb-12">
+            <h2 class="text-xl font-bold text-gray-700 mb-4 border-b-2 border-blue-200 pb-2">Các Giai Đoạn Phát Triển:</h2>
+            <div id="target-container" class="grid grid-cols-2 md:grid-cols-5 gap-4">
+                <!-- Các ô đích sẽ được tạo bằng JavaScript -->
+            </div>
+        </div>
+
+        <!-- Khu vực nguồn (Các hình ảnh bị xáo trộn) -->
+        <div class="bg-white p-6 rounded-2xl shadow-lg border border-blue-100">
+            <h2 class="text-xl font-bold text-gray-700 mb-4 text-center">Hình Ảnh Cần Sắp Xếp:</h2>
+            <div id="source-container" class="flex flex-wrap justify-center gap-6">
+                <!-- Các hình ảnh nguồn sẽ được tạo bằng JavaScript -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Màn hình chúc mừng (Ẩn mặc định) -->
+    <div id="victory-modal" class="fixed inset-0 bg-black/70 flex items-center justify-center z-50 hidden opacity-0 transition-opacity duration-500">
+        <div class="bg-white rounded-3xl p-8 md:p-12 text-center max-w-lg mx-4 transform scale-90 transition-transform duration-500 shadow-2xl">
+            <div class="text-6xl mb-4">🏆🎉</div>
+            <h2 class="text-3xl md:text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-purple-600 mb-4">Chúc Mừng!</h2>
+            <p class="text-xl text-gray-600 mb-8">Bạn đã hoàn thành xuất sắc việc sắp xếp đúng 5 giai đoạn vòng đời của con người!</p>
+            <button onclick="resetGame()" class="bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white font-bold py-3 px-8 rounded-full shadow-lg transform hover:scale-105 transition-all text-lg">
+                Chơi Lại Lần Nữa
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ==========================================
+         * 1. CẤU HÌNH DỮ LIỆU
+         * ==========================================
+         */
+        const stagesData = [
+            {
+                id: 1,
+                ten: "Mới sinh",
+                hinhAnh: "moisinh.png" 
+            },
+            {
+                id: 2,
+                ten: "Nhỏ",
+                hinhAnh: "maugiao.png"
+            },
+            {
+                id: 3,
+                ten: "Trưởng thành",
+                hinhAnh: "truongthanh.png"
+            },
+            {
+                id: 4,
+                ten: "Trung niên",
+                hinhAnh: "trungnien.png"
+            },
+            {
+                id: 5,
+                ten: "Già",
+                hinhAnh: "gia.png"
+            }
+        ];
+
+        /**
+         * ==========================================
+         * 2. LOGIC TRÒ CHƠI & GIAO DIỆN
+         * ==========================================
+         */
+        let selectedItemId = null;
+        let correctCount = 0;
+
+        const targetContainer = document.getElementById('target-container');
+        const sourceContainer = document.getElementById('source-container');
+        const victoryModal = document.getElementById('victory-modal');
+        const startScreen = document.getElementById('start-screen');
+        const gameContainer = document.getElementById('game-container');
+
+        // --- KHỞI TẠO ÂM THANH TRƯỚC KHI GỌI ---
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        let audioCtx;
+
+        function initAudio() {
+            if (!audioCtx && AudioContextClass) {
+                audioCtx = new AudioContextClass();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        // Hàm bắt đầu game từ màn hình chờ
+        function startGame() {
+            // Hiệu ứng mờ dần màn hình chờ
+            startScreen.classList.add('opacity-0');
+            
+            // Khởi tạo context âm thanh khi user tương tác (yêu cầu của trình duyệt)
+            initAudio();
+            
+            setTimeout(() => {
+                startScreen.classList.add('hidden'); // Ẩn hoàn toàn
+                gameContainer.classList.remove('hidden'); // Hiển thị khung game
+                
+                // Đợi một chút rồi fade in nội dung game
+                setTimeout(() => {
+                    gameContainer.classList.remove('opacity-0');
+                }, 50);
+                
+                initGame();
+            }, 500); // Đợi CSS transition chạy xong
+        }
+
+        // Hàm xáo trộn mảng (Fisher-Yates)
+        function shuffleArray(array) {
+            let currentIndex = array.length, randomIndex;
+            while (currentIndex != 0) {
+                randomIndex = Math.floor(Math.random() * currentIndex);
+                currentIndex--;
+                [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
+            }
+            return array;
+        }
+
+        // Khởi tạo trò chơi
+        function initGame() {
+            targetContainer.innerHTML = '';
+            sourceContainer.innerHTML = '';
+            selectedItemId = null;
+            correctCount = 0;
+            hideVictory();
+
+            // 1. Tạo các ô đích (Target Slots) theo đúng thứ tự
+            stagesData.forEach((stage, index) => {
+                const targetSlot = document.createElement('div');
+                targetSlot.className = `stage-card flex flex-col items-center p-3 bg-white rounded-xl border-2 border-dashed border-gray-300 shadow-sm cursor-pointer hover:border-blue-400 relative`;
+                targetSlot.dataset.stageId = stage.id;
+                
+                // Mặc định ô đích hiển thị chữ số và tên
+                targetSlot.innerHTML = `
+                    <div class="slot-content w-full aspect-square bg-gray-50 rounded-lg flex items-center justify-center mb-3 border border-gray-100 overflow-hidden">
+                        <span class="text-4xl font-bold text-gray-200">${index + 1}</span>
+                    </div>
+                    <span class="text-sm font-semibold text-gray-700 text-center px-1">${stage.ten}</span>
+                `;
+
+                // Sự kiện nhấp vào ô đích
+                targetSlot.addEventListener('click', (e) => handleTargetClick(stage.id, targetSlot, e));
+                targetContainer.appendChild(targetSlot);
+            });
+
+            // 2. Tạo các hình ảnh nguồn (Source Items) và xáo trộn
+            let shuffledStages = shuffleArray([...stagesData]);
+            
+            shuffledStages.forEach(stage => {
+                const sourceItem = document.createElement('div');
+                sourceItem.className = `source-item w-28 h-28 md:w-32 md:h-32 rounded-xl overflow-hidden cursor-pointer shadow-md hover:shadow-xl border-4 border-white flex-shrink-0`;
+                sourceItem.dataset.stageId = stage.id;
+                sourceItem.id = `source-${stage.id}`;
+                
+                sourceItem.innerHTML = `
+                    <img src="${stage.hinhAnh}" alt="${stage.ten}" class="w-full h-full object-cover pointer-events-none" onerror="this.src='https://placehold.co/400x400/eeeeee/999999?text=Lỗi+Ảnh'">
+                `;
+
+                // Sự kiện chọn hình ảnh
+                sourceItem.addEventListener('click', () => handleSourceClick(stage.id, sourceItem));
+                sourceContainer.appendChild(sourceItem);
+            });
+        }
+
+        // Xử lý khi người chơi chọn 1 hình ảnh ở dưới
+        function handleSourceClick(id, element) {
+            document.querySelectorAll('.source-item').forEach(el => el.classList.remove('selected-item'));
+            if (selectedItemId === id) {
+                selectedItemId = null;
+            } else {
+                element.classList.add('selected-item');
+                selectedItemId = id;
+            }
+        }
+
+        // Xử lý khi người chơi nhấp vào ô đích ở trên
+        function handleTargetClick(targetId, targetElement, event) {
+            if (targetElement.classList.contains('filled')) return;
+            if (!selectedItemId) return;
+
+            const sourceElement = document.getElementById(`source-${selectedItemId}`);
+
+            if (selectedItemId === targetId) {
+                // ĐÚNG
+                playTingTingSound();
+                fireMiniConfetti(event.clientX, event.clientY);
+                
+                targetElement.classList.remove('border-dashed', 'border-gray-300', 'cursor-pointer', 'hover:border-blue-400');
+                targetElement.classList.add('filled', 'border-green-500', 'bg-green-50');
+                
+                const imgData = stagesData.find(s => s.id === targetId);
+                const slotContent = targetElement.querySelector('.slot-content');
+                slotContent.innerHTML = `<img src="${imgData.hinhAnh}" class="w-full h-full object-cover rounded-lg animation-fadeIn" />`;
+                
+                sourceElement.style.display = 'none';
+                sourceElement.classList.remove('selected-item');
+                selectedItemId = null;
+
+                correctCount++;
+                checkWin();
+            } else {
+                // SAI
+                playErrorSound();
+                
+                targetElement.classList.add('shake-error');
+                setTimeout(() => {
+                    targetElement.classList.remove('shake-error');
+                }, 400); 
+            }
+        }
+
+        function checkWin() {
+            if (correctCount === stagesData.length) {
+                setTimeout(() => {
+                    showVictory();
+                }, 500);
+            }
+        }
+
+        function showVictory() {
+            victoryModal.classList.remove('hidden');
+            setTimeout(() => {
+                victoryModal.classList.remove('opacity-0');
+                victoryModal.querySelector('div').classList.remove('scale-90');
+                fireBigConfetti();
+                playVictorySound();
+            }, 50);
+        }
+
+        function hideVictory() {
+            victoryModal.classList.add('opacity-0');
+            victoryModal.querySelector('div').classList.add('scale-90');
+            setTimeout(() => {
+                victoryModal.classList.add('hidden');
+            }, 500);
+        }
+
+        function resetGame() {
+            initGame();
+        }
+
+        /**
+         * ==========================================
+         * 3. HIỆU ỨNG ÂM THANH
+         * ==========================================
+         */
+
+        // Âm thanh Ting Ting (Đúng)
+        function playTingTingSound() {
+            initAudio();
+            if(!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(880, audioCtx.currentTime); // Note A5
+            osc.frequency.exponentialRampToValueAtTime(1760, audioCtx.currentTime + 0.1); // Vuốt lên A6
+            
+            gainNode.gain.setValueAtTime(0.5, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+            
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.5);
+        }
+
+        // Âm thanh Bíp Bíp (Sai)
+        function playErrorSound() {
+            initAudio();
+            if(!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+            osc.frequency.linearRampToValueAtTime(100, audioCtx.currentTime + 0.2);
+            
+            gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+            
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.2);
+        }
+
+        // Âm thanh Chiến thắng
+        function playVictorySound() {
+            initAudio();
+            if(!audioCtx) return;
+            [523.25, 659.25, 783.99, 1046.50].forEach((freq, i) => { // C E G C
+                setTimeout(() => {
+                    const osc = audioCtx.createOscillator();
+                    const gainNode = audioCtx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.value = freq;
+                    gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 1);
+                    osc.connect(gainNode);
+                    gainNode.connect(audioCtx.destination);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 1);
+                }, i * 150);
+            });
+        }
+
+        // Pháo hoa nhỏ
+        function fireMiniConfetti(x, y) {
+            const xRatio = x / window.innerWidth;
+            const yRatio = y / window.innerHeight;
+            
+            confetti({
+                particleCount: 40,
+                spread: 60,
+                origin: { x: xRatio, y: yRatio },
+                colors: ['#22c55e', '#3b82f6', '#f59e0b'],
+                disableForReducedMotion: true
+            });
+        }
+
+        // Pháo hoa lớn toàn màn hình
+        function fireBigConfetti() {
+            var duration = 3 * 1000;
+            var animationEnd = Date.now() + duration;
+            var defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 60 };
+
+            var interval = setInterval(function() {
+                var timeLeft = animationEnd - Date.now();
+
+                if (timeLeft <= 0) {
+                    return clearInterval(interval);
+                }
+
+                var particleCount = 50 * (timeLeft / duration);
+                confetti(Object.assign({}, defaults, { particleCount, origin: { x: randomInRange(0.1, 0.3), y: Math.random() - 0.2 } }));
+                confetti(Object.assign({}, defaults, { particleCount, origin: { x: randomInRange(0.7, 0.9), y: Math.random() - 0.2 } }));
+            }, 250);
+        }
+
+        function randomInRange(min, max) {
+            return Math.random() * (max - min) + min;
+        }
+    </script>
+</body>
+</html>
